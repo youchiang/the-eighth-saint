@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="theme-color" content="#0a1015">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<title>第八聖徒 ｜ The Eighth Saint</title>
+<link rel="icon" href="art/relic7.webp"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="world" aria-label="灰燼誓約 3D 戰場"></canvas>
+<div id="shade"></div><div id="red"></div>
+<canvas id="labels"></canvas>
+<main id="hud">
+ <button id="profile" data-do="class" aria-label="職業與角色"><span class="rim"><i id="face"></i><b id="lv"></b></span>
+ <span class="idcard"><strong id="name"></strong><span class="xp"><i></i></span><span id="gold"></span></span></button>
+ <div id="title"><div class="ornament" id="chapter"></div><h1></h1><div class="trim"></div></div>
+ <div id="boss" hidden><strong></strong><div><i></i></div><section id="chime" hidden><span></span><progress max="100" value="0" aria-label="打斷進度"></progress></section></div>
+ <button id="quest" data-do="quest"><strong></strong><span></span></button>
+ <div id="corner"><button data-do="map" class="rim" aria-label="章節紀事"><canvas id="map" width="320" height="320"></canvas><b>N</b></button>
+ <div id="options">
+ <button data-do="settings" aria-label="設定"><svg viewBox="0 0 24 24"><path d="m10 2-.55 2.4-2.1.95-2.14-1.3-2.5 3.15L4.2 9.1l-.52 2.25-2.18.92.92 4 2.4-.1 1.42 1.8-.63 2.22 3.7 1.8 1.37-1.95h2.65l1.37 1.95 3.7-1.8-.63-2.22 1.42-1.8 2.4.1.92-4-2.18-.92-.52-2.25 1.49-1.9-2.5-3.15-2.14 1.3-2.1-.95L14 2Z"/><circle cx="12" cy="12" r="3.6"/></svg></button>
+ <button data-do="audio" aria-label="音效"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path class="waves" d="M15 8q4 4 0 8m3-11q7 7 0 14"/><path class="muted" d="m16 9 6 6m0-6-6 6"/></svg></button>
+ <button data-do="help" aria-label="操作說明">?</button>
+ </div></div>
+ <div id="seal-state"></div><div id="dock">
+ <div class="orb life"><i></i><b></b></div>
+ <div id="abilities"></div>
+ <div class="orb mana"><i></i><b></b></div></div>
+ <div id="hint"><div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移動</div><div><kbd>J</kbd> 追擊　<kbd>F</kbd> 互動</div></div>
+ <nav>
+ <button data-do="bag"><i><img src="art/bag.webp" alt=""></i>背包<small>B</small></button>
+ <button data-do="skill"><i><img src="art/skill.webp" alt=""></i>技能<small>K</small></button>
+ <button data-do="talent"><i><img src="art/nova.webp" alt=""></i>天賦<small>P</small><b></b></button>
+ <button data-do="map"><i><img src="art/book.webp" alt=""></i>章節<small>M</small></button>
+  <button data-do="relic"><i><img src="art/relic7.webp" alt=""></i>聖器<small>L</small><b id="relic-new"></b></button>
+ </nav>
+ <div id="toast" hidden></div><div id="tip" hidden></div><div id="loot"></div>
+</main>
+<section id="front" aria-label="主選單">
+  <div class="veil"></div>
+  <div id="embers"></div>
+  <div id="front-body">
+   <svg id="crest" viewBox="0 0 140 130" fill="none" stroke="currentColor" aria-hidden="true">
+    <circle cx="70" cy="51" r="32"/><circle cx="70" cy="51" r="36" stroke-dasharray="1 3"/>
+    <path d="M13 51h114M36 17l68 68m0-68L36 85" opacity=".6" stroke-width=".8"/>
+    <path fill="currentColor" d="M70 2l4 13-2 6v56l-2 48-2-48V21l-2-6zM23 51l16-2h62l16 2-16 2H39z"/>
+    <path d="M58 28l4 42 8 21 8-21 4-42M52 29l8 47 10 19 10-19 8-47M47 53l8 18m38-18-8 18"/>
+    <path fill="currentColor" d="M70 37l7 14-7 14-7-14zm-34 9 5 5-5 5-5-5zm68 0 5 5-5 5-5-5z"/>
+   </svg>
+   <div class="wordmark">第八聖徒</div>
+   <div class="english">THE EIGHTH SAINT</div>
+   <div class="main-actions">
+    <button data-do="resume" hidden>繼續旅程</button>
+    <button data-do="new">開始遊戲</button>
+    <button data-do="settings">遊戲設定</button>
+    <button data-do="help">操作指南</button>
+   </div>
+   <p id="saved-info"></p>
+  </div>
+  <button id="front-audio" data-do="audio" aria-label="切換音效"><svg viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 10h4l6-5v18l-6-5H4Z"/><path class="waves" d="M18 10q4 4 0 8M21 6q7 8 0 16"/><path class="muted" d="m18 10 7 8m0-8-7 8"/></svg></button>
+</section>
+<div id="overlay" hidden><section id="panel" role="dialog" aria-modal="true"></section></div>
+<div id="loading"><p>載入中…</p></div>
+<script src="app.js"></script>
+</body></html>

@@ -1,0 +1,27 @@
+{
+  "name": "eighth-saint",
+  "version": "1.0.0",
+  "description": "第八聖徒 3D 單人動作角色扮演遊戲",
+  "scripts": {
+    "test": "node --test --test-isolation=none tests/*.test.mjs",
+    "build": "node pack.mjs && node tools/lookdev.mjs",
+    "studio": "node tools/studio.mjs",
+    "models": "node tools/lookdev.mjs",
+    "test:models": "node tests/models.cjs",
+    "check": "tsc --noEmit",
+    "browser": "node tests/browser.cjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.180.0",
+    "esbuild": "^0.25.12",
+    "fflate": "^0.8.4",
+    "three": "^0.180.0",
+    "typescript": "^5.9.3"
+  },
+  "private": true,
+  "devDependencies": {
+    "playwright": "^1.56.1"
+  }
+}

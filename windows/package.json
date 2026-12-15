@@ -1,0 +1,7 @@
+{
+  "name": "eighth-saint",
+  "productName": "第八聖徒",
+  "version": "1.0.0",
+  "main": "main.cjs",
+  "private": true
+}

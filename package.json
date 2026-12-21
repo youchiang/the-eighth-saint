@@ -5,7 +5,7 @@
   "scripts": {
     "test": "node --test --test-isolation=none tests/*.test.mjs",
     "build": "node pack.mjs && node tools/lookdev.mjs && node tools/blackpine.mjs",
-    "build:pine": "node pack.mjs --web && node tools/blackpine.mjs",
+    "build:pine": "node pack.mjs --web && node tools/blackpine.mjs --offline",
     "test:pine": "node tests/pine-browser.cjs",
     "studio": "node tools/studio.mjs",
     "models": "node tools/lookdev.mjs",

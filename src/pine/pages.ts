@@ -2,8 +2,9 @@ import type {Drop, Rune, Weapon, Zone} from './contract'
 import {arms,gear,offer,outfit,primaryName,runes,weapons,type Gear,type RecordData} from './rewards'
 import {names} from './floor'
 import {tales} from './run'
+import {art as artUrl} from '../assets'
 
-export const art=(name:string)=>'<img alt="" draggable="false" src="art/'+name+'.webp">'
+export const art=(name:string)=>'<img alt="" draggable="false" src="'+artUrl(name)+'">'
 export const action=(id:string,title:string,style='sub')=>
   '<button class="'+style+'" data-go="'+id+'">'+title+'</button>'
 const footer=(body:string)=>'<div class="buttons">'+body+'</div>'

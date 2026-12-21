@@ -15,7 +15,8 @@ button:focus-visible{outline:2px solid #efd3a2;outline-offset:4px}
 #stage,#world,#world button{touch-action:none}
 #stage{cursor:crosshair}
 #lobby{font-family:var(--serif);font-weight:700;isolation:isolate}
-.cover{background:linear-gradient(90deg,#080a0f75,transparent 60%),linear-gradient(0deg,#0506079c,transparent 27%),url(oswin.png) 46% 24%/cover;z-index:-2}
+.cover{background:url(oswin.png) 46% 24%/cover no-repeat;z-index:-2}
+.cover:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#080a0f75,transparent 60%),linear-gradient(0deg,#0506079c,transparent 27%)}
 #snow{pointer-events:none;z-index:-1}
 #snow i{position:absolute;width:2px;height:2px;border-radius:50%;background:#e9ebf4;animation:drift 12s infinite linear;opacity:.55}
 #snow i:nth-child(5n){width:4px;height:4px;filter:blur(1.6px)}
@@ -177,7 +178,8 @@ em{font-style:normal;color:#eac387}
   #lobby>.tools{right:5%;top:max(21px,env(safe-area-inset-top));gap:7px}
   .tools button{height:36px;width:36px}
   .tools svg{width:17px;height:17px}
-  .cover{background:linear-gradient(#04050980,transparent 20% 33%,#090a0ce6 62%,#0b0b0e 100%),url(oswin.png) 75% top/auto 69% no-repeat}
+  .cover{background-position:75% top;background-size:auto 69%}
+  .cover:after{background:linear-gradient(#04050980,transparent 20% 33%,#090a0ce6 62%,#0b0b0e 100%)}
   #title{top:auto;bottom:max(13%,45px);transform:none;left:0;width:100%;font-size:min(18.7vw,9vh)}
   .engrave{font-size:min(2.65vw,14px)}
   .engrave i{width:3em}
@@ -238,7 +240,8 @@ em{font-style:normal;color:#eac387}
   header{top:4%;font-size:14px;gap:5px}
   header svg{width:30px;height:35px}
   header small{font-size:7px}
-  .cover{background:linear-gradient(90deg,#080a0f88,transparent 60%),url(oswin.png) 46% 22%/cover}
+  .cover{background-position:46% 22%;background-size:cover}
+  .cover:after{background:linear-gradient(90deg,#080a0f88,transparent 60%)}
   #title{left:1%;top:54%;width:49%;transform:translateY(-50%);bottom:auto!important;font-size:min(8vw,14vh)}
   .engrave{font-size:9px}
   #title p{font-size:12px;line-height:1.6;margin:.6em 0 1em}

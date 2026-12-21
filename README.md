@@ -8,7 +8,25 @@
 
 ## 進入遊戲
 
-[開始遊戲](https://youchiang.github.io/the-eighth-saint/)　·　[主角鑑賞與動作檢視](https://youchiang.github.io/the-eighth-saint/models.html)
+[開始遊戲](https://youchiang.github.io/the-eighth-saint/)　·　[黑松喪鐘獨立試玩版](https://youchiang.github.io/the-eighth-saint/blackpine.html)　·　[主角鑑賞與動作檢視](https://youchiang.github.io/the-eighth-saint/models.html)
+
+### 黑松喪鐘　獨立試玩版
+
+用洛恩或艾蕾娜調查三名衛兵的下落。點地名可沿路前進，接敵後要自己走位。清除絞架廣場後，舊糧倉有補給，荒塚墓園有血誓祭壇，另有一條通往傳奇信物的秘道。可以折返探索，再經教堂前庭進入沉鐘地窖。
+
+| 操作 | 鍵鼠 | 觸控 |
+|---|---|---|
+| 移動 | WASD、方向鍵或點地 | 搖桿或點地 |
+| 主攻 | 按住 J 自動瞄準，按住敵人或右鍵指定方向 | 按住主攻或敵人 |
+| 武器技、翻滾、藥水 | Q、空白鍵、R | 右下角技能鍵 |
+| 拾取 | 點掉寶名稱或靠近按 F | 點掉寶名稱 |
+| 行囊、地圖、暫停 | B、M、Esc | 右上角按鈕及小地圖 |
+
+- 可隨時換武器，三個插槽共用八種符文。試試長劍搭配裂地與火球，或長弓搭配分裂與雷電。信物可附加一種效果，與已鑲嵌的同名符文不疊加。
+- 奧斯溫敲鐘時無敵。靠近後擊斷鐘繩讓他昏迷，也可退出紅圈或翻滾躲避。若鐘聲命中，騎士將吸取生命再度敲鐘。
+- 此網頁試玩版只寫入瀏覽器 localStorage 的 `the-eighth-saint.blackpine.1`。清區、拾取與換裝自動儲存，死亡或讀檔從上個安全區恢復。通關後可繼承符文與遺印，挑戰更強的下一輪。建立新遠征僅取代試玩進度。
+
+### 正式版
 
 - **網頁版**　使用支援 WebGL 2 的現代瀏覽器，建議啟用硬體加速。若切換場景時不流暢，在遊戲設定中關閉「高畫質與陰影」。
 - **離線版**　將 `The-Eighth-Saint.html` 下載後用瀏覽器開啟，全部模型、貼圖、音效程式皆已內嵌。若瀏覽器禁止本機檔案執行或儲存，請改用網頁版或 Windows 版。
@@ -75,6 +93,8 @@ python3 -m http.server 3000 --bind 127.0.0.1 --directory build/web
 - `src/world.ts`、`src/map.ts` 負責戰鬥、區域切換及輸入指令。`skills.ts`、`legends.ts`、`relics.ts` 分別負責主攻、傳奇效果與聖印。
 - `src/story.ts`、`src/blackpine.ts` 負責五章劇本、選項、結局及第一章糧冊任務。`character.ts`、`save.ts` 負責角色資料與儲存。存檔以 IndexedDB 為主，localStorage 紀錄最近寫入以應對中斷。
 - `src/view.ts`、`src/scenery.ts`、`src/actors.ts` 負責 Three.js、場景與骨架動畫。可用 `blender --background --factory-startup -P tools/actors.py` 重建角色及裝備模型。
+- `src/pine/` 是獨立試玩版。以 `npm run build:pine` 產生網頁，從本機網站開啟 `/blackpine.html`。執行 `npm run test:pine` 會啟動臨時伺服器，用 Chromium 測試長弓路線、戰敗重試與通關繼承。檢查命中時序、技能組合、關卡可達性及存檔則使用 `npm test`。
+- 試玩版的戰鬥時序、攻擊預警、分支地圖及首領機制參考 [MengTo/Skills 遊戲開發指南](https://github.com/MengTo/Skills/tree/main/agent-skills/game-development)。繁體中文字型為 Noto Serif CJK TC 子集，授權見 [SIL Open Font License](src/pine/OFL-pine.txt)。
 - `npm run build` 會產生 `build/web`，以及原始碼目錄上一層的單檔 `The-Eighth-Saint.html`。瀏覽器測試另用可控制的時間步進加速戰鬥，正式包不含測試控制器。
 - 驗證涵蓋八種武器分別通關第一章、首領狂暴、打斷與失敗、主線推進、七個試煉、套裝及傳奇來源、聖印配對、死亡復甦和存檔回復。第一章另有桌面瀏覽器流程測試與離線觸控模擬。原生 Windows 實機與不同顯示卡效能尚未驗證。
 

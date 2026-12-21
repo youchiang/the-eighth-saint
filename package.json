@@ -4,7 +4,9 @@
   "description": "第八聖徒 3D 單人動作角色扮演遊戲",
   "scripts": {
     "test": "node --test --test-isolation=none tests/*.test.mjs",
-    "build": "node pack.mjs && node tools/lookdev.mjs",
+    "build": "node pack.mjs && node tools/lookdev.mjs && node tools/blackpine.mjs",
+    "build:pine": "node pack.mjs --web && node tools/blackpine.mjs",
+    "test:pine": "node tests/pine-browser.cjs",
     "studio": "node tools/studio.mjs",
     "models": "node tools/lookdev.mjs",
     "test:models": "node tests/models.cjs",

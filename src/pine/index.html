@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0c0e">
+<title>黑松喪鐘 ｜ 第八聖徒</title>
+<link rel="icon" href="art/relic7.webp">
+<link rel="stylesheet" href="blackpine.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0" style="position:absolute">
+  <symbol id="sigil" viewBox="0 0 80 96">
+    <g fill="none" stroke="currentColor">
+      <circle cx="40" cy="42" r="28"/><circle cx="40" cy="42" r="24" stroke-dasharray="1 3"/>
+      <path d="M9 10 40 76 71 10M24 5 40 81 56 5M12 62 40 11 68 62M40 0V95M0 37H80M4 46H76"/>
+      <path d="M40 2 36 33 4 37 36 41 40 94 44 41 76 37 44 33Z" fill="currentColor"/>
+      <path d="M26 56 40 84 54 56M18 23 40 7 62 23"/>
+    </g>
+  </symbol>
+  <symbol id="music" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M15 8q4 4 0 8m3-11q7 7 0 14"/><path class="mute" d="m16 9 6 6m0-6-6 6"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 6c-4-2-7-2-10-1v14c3-1 6-1 10 1 4-2 7-2 10-1V5c-3-1-6-1-10 1v14M5 9l4 1m6 0 4-1M5 12l4 1m6 0 4-1"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+  <symbol id="bag" viewBox="0 0 24 24"><path d="M3 10q0-5 5-5h8q5 0 5 5v11H3V10Zm6-5V2h6v3M3 10l9 4 9-4M10 14v3h4v-3"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M6 4h3v16H6zM15 4h3v16h-3z"/></symbol>
+</svg>
+<canvas id="stage" aria-label="黑松村立體戰場"></canvas>
+<section id="lobby">
+  <div class="cover"></div>
+  <div id="snow" aria-hidden="true"></div>
+  <header><svg><use href="#sigil"/></svg><div>第八聖徒<small>THE EIGHTH SAINT</small></div></header>
+  <nav class="tools">
+    <button data-go="audio" aria-label="切換音效" title="切換音效"><svg><use href="#music"/></svg></button>
+    <button data-go="help" aria-label="操作指南" title="操作指南"><svg><use href="#book"/></svg></button>
+    <button data-go="screen" aria-label="全螢幕" title="全螢幕"><svg><use href="#expand"/></svg></button>
+  </nav>
+  <main id="title">
+    <div class="engrave"><i></i>THE BELL OF BLACKPINE<i></i></div>
+    <h1>黑松喪鐘</h1>
+    <div class="engraving"></div>
+    <p>鐘已響了七次。<br>在第八聲落下之前，斬斷鐘繩。</p>
+    <div id="start"></div>
+  </main>
+  <footer><i>VIII</i><span></span>黑松村獨立試玩版</footer>
+</section>
+<section id="world" hidden>
+  <div class="vignette"></div>
+  <div id="hurt"></div>
+  <canvas id="overlay"></canvas>
+  <aside id="quest"><div id="where"></div><p id="task"></p></aside>
+  <div id="compass">
+    <button data-go="map" aria-label="展開地圖" title="展開地圖 M"><canvas id="radar"></canvas></button>
+    <nav class="tools">
+      <button data-go="bag" title="行囊與符文 B" aria-label="行囊與符文"><svg><use href="#bag"/></svg></button>
+      <button data-go="pause" title="暫停 Esc" aria-label="暫停"><svg><use href="#pause"/></svg></button>
+    </nav>
+  </div>
+  <div id="boss" hidden><b>守鐘騎士 ‧ 奧斯溫</b><div><i></i></div><span></span></div>
+  <div id="notice" role="status"></div>
+  <div id="paths"></div>
+  <div id="stick"><span></span></div>
+  <div id="dock">
+    <div id="life"><strong></strong><small></small></div>
+    <div id="skills"></div>
+    <button id="sockets" data-go="bag" aria-label="調整符文"></button>
+  </div>
+  <div id="hints"></div>
+</section>
+<section id="modal" hidden><article role="dialog" aria-modal="true" id="panel"></article></section>
+<section id="wait" hidden><svg><use href="#sigil"/></svg><b>踏入黑松村</b><small>正在載入場景與角色</small></section>
+<noscript>請啟用 JavaScript 後重整頁面。</noscript>
+<script src="blackpine.js"></script>
+</body></html>

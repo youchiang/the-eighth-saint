@@ -19,14 +19,28 @@ async function browserBundle(){
     ${main}
     window.advance=(mode,ticks)=>{
       const f=run.fight,p=f.player
+      const boss=f.enemies.find(e=>e.kind==='boss')
+      const effects=run.onEffect
+      const combat=mode==='bell'||mode==='break'||mode==='win'
+      let kills=0, cuts=0, breaks=0
+      // Count resolved events independently of the save. Summons, clones and
+      // the destructible rope make fixed per-room enemy counts unreliable.
+      run.onEffect=e=>{
+        if(e.type==='death'&&e.target!==0&&!e.clone&&e.kind!=='rope')kills++
+        if(e.type==='stagger'&&e.kind==='boss'){
+          if(e.broken)breaks++
+          else cuts++
+        }
+        effects(e)
+      }
       for(let i=0;i<ticks&&enabled();i++){
         if(mode==='walk'&&!controls.walking)break
         if(mode==='bell'&&f.bellTime>0)break
-        const fight=mode==='bell'||mode==='win'
-        if(fight&&!run.active)break
+        if(mode==='break'&&breaks)break
+        if(combat&&!run.active)break
         const input=controls.read()
         if(!enabled())break
-        if(fight&&f.enemies.length){
+        if(combat&&f.enemies.length){
           const aim=f.enemies.find(e=>e.kind==='rope')||
             f.enemies.slice().sort((a,b)=>distance(p,a)-distance(p,b))[0]
           const d=distance(p,aim)
@@ -39,8 +53,10 @@ async function browserBundle(){
         }
         run.step(input)
       }
+      run.onEffect=effects
       frame(lastTime)
-      return {room:run.room.id,active:!!run.active,clock:f.time,shot:f.primaryCd,save:readRecord()}
+      return {room:run.room.id,active:!!run.active,clock:f.time,shot:f.primaryCd,save:readRecord(),
+        kills,cuts,breaks,hp:p.hp,max:p.max,poise:boss?.poise,loadout:f.loadout}
     }
   `
   const result=await build({stdin:{contents:harness,resolveDir:src,loader:'ts'},bundle:true,write:false})
@@ -68,7 +84,7 @@ async function test(){
     browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
       args:['--no-sandbox','--enable-unsafe-swiftshader']})
     const p=await browser.newPage({viewport:{width:1280,height:800}})
-    p.setDefaultTimeout(60000)
+    p.setDefaultTimeout(120000)
     const errors=[]
     const report=message=>{console.error(message);errors.push(message)}
     p.on('pageerror',e=>report(e.stack||e.message))
@@ -77,7 +93,7 @@ async function test(){
     await p.route('**/blackpine.js',route=>route.fulfill({contentType:'application/javascript',body:bundle}))
     const click=id=>p.locator('[data-go="'+id+'"]:visible').first().click()
     const press=key=>p.keyboard.press(key)
-    const advance=(mode='idle',ticks=5400)=>p.evaluate(([mode,n])=>window.advance(mode,n),[mode,ticks])
+    const advance=(mode='idle',ticks=60*300)=>p.evaluate(([mode,n])=>window.advance(mode,n),[mode,ticks])
     const visible=selector=>p.locator(selector).waitFor({state:'visible'})
     const panel=id=>visible('#modal[data-page="'+id+'"]')
     async function visit(id){
@@ -87,14 +103,29 @@ async function test(){
       assert.equal(state.room,id)
       assert.ok(state.active,id+' should open an encounter')
     }
+    let credited=0
+    async function clear(){
+      const state=await advance('win')
+      credited+=state.kills
+      assert.ok(state.hp>0&&!state.active,'Failed to clear '+state.room)
+      assert.equal(state.save.checkpoint,state.room)
+      assert.equal(state.save.kills,credited)
+      assert.ok(state.save.streaks[state.room]>0)
+      return state.save
+    }
     async function collect(id,choice='take'){
       await click('drop-'+id)
       await advance('walk',600)
       await panel('loot')
       await click(choice)
-      assert.ok((await advance('idle',1)).save.claimed.includes(id),id)
+      const state=await advance('idle',1)
+      assert.ok(state.save.claimed.includes(id),id)
+      return state
     }
     await p.goto(url)
+    // The accelerated pilot would otherwise play several minutes of effects
+    // within a single audio buffer.
+    await click('audio')
     await p.evaluate(()=>localStorage.setItem('eighth-saint-v1','campaign-sentinel'))
     await click('help')
     await panel('help')
@@ -112,10 +143,13 @@ async function test(){
     assert.equal((await advance()).clock,start.clock,'map must pause the clock')
     await press('Escape')
     await visit('square')
-    assert.equal((await advance('win')).save.kills,6)
+    const square=await clear()
+    assert.equal(Number(await p.locator('#streak strong').textContent()),square.streaks.square)
     await collect('square-rune','take-split')
     await collect('square-gear')
     await press('b')
+    await visible('#panel .attributes')
+    await visible('#panel .modifiers')
     await click('socket-split')
     assert.deepEqual((await advance()).save.socketed,[])
     await click('socket-split')
@@ -126,29 +160,52 @@ async function test(){
     const restored=await advance('idle',1)
     assert.equal(restored.room,'square')
     assert.deepEqual(restored.save.socketed,['split'])
+    assert.ok(restored.loadout.runes.includes('split'))
+    assert.ok(Number.isInteger(restored.save.ranks.split))
     await visit('granary')
-    await advance() // No input. The encounter must be lethal.
+    await panel('challenge')
+    await click('accept')
+    const fallen=await advance() // No input. The encounter must be lethal.
+    assert.equal(fallen.hp,0)
+    assert.equal(fallen.save.kills,credited)
+    assert.ok(!fallen.save.bonus?.includes('granary'))
     await panel('fallen')
     await click('retry')
     assert.equal((await advance('idle',1)).room,'square')
     await visit('granary')
-    assert.equal((await advance('win')).save.kills,14)
+    await panel('challenge')
+    await click('accept')
+    const granary=await clear()
+    assert.ok(granary.bonus.includes('granary'))
     await collect('granary-rune','take-lightning')
-    await collect('granary-chest')
-    assert.equal(await p.evaluate(()=>document.querySelector('#life strong').textContent),
-      await p.evaluate(()=>document.querySelector('#life small').textContent.replace('／ ','')))
+    const reward=await collect('granary-chest')
+    const legendary=reward.save.bag.find(g=>g.id==='granary')
+    assert.equal(legendary.quality,3)
+    assert.ok(legendary.legend&&reward.loadout.legend===legendary.legend)
+    assert.equal(reward.hp,reward.max)
+    assert.equal(Number(await p.locator('#life strong').textContent()),reward.max)
+    assert.equal(await p.locator('#life small').textContent(),'／ '+reward.max)
     await visit('chapel')
-    assert.equal((await advance('win')).save.kills,23)
+    assert.match(await p.locator('#tactic').textContent(),/守燈/)
+    await clear()
     await collect('chapel-gear')
     await visit('tower')
     await panel('ritual')
     await click('close')
-    await advance('bell')
+    const exposed=await advance('break')
+    assert.equal(exposed.breaks,1)
+    assert.equal(exposed.poise,0)
+    await visible('#boss.vulnerable')
+    assert.equal(await p.locator('#guard i').evaluate(node=>node.style.width),'0%')
+    const firstBell=await advance('bell')
+    assert.ok(firstBell.active&&firstBell.hp>0)
     await visible('#boss.ringing')
-    const won=(await advance('win')).save
+    const finish=await advance('win')
+    const won=finish.save
+    assert.equal(exposed.cuts+firstBell.cuts+finish.cuts,3)
     await panel('won')
     console.log('Victory, checking replay')
-    assert.equal(won.kills,24)
+    assert.equal(won.kills,credited+1)
     assert.equal(won.deaths,1)
     assert.equal(won.equipped,'tower')
     await click('home')
@@ -161,6 +218,8 @@ async function test(){
     assert.equal(replay.equipped,'heirloom')
     assert.deepEqual(replay.cleared,['gate'])
     assert.deepEqual(replay.socketed,['split','lightning'])
+    assert.deepEqual(replay.ranks,won.ranks)
+    assert.deepEqual(replay.streaks,{})
     assert.equal(await p.evaluate(()=>localStorage.getItem('eighth-saint-v1')),'campaign-sentinel')
     assert.deepEqual(errors,[])
     console.log('Blackpine creation, combat, loot, reload, death, retry, bell, victory and replay passed.')

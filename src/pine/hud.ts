@@ -2,8 +2,9 @@ import type {Run} from './run'
 import {routeHint} from './run'
 import {names} from './floor'
 import {art} from './pages'
-import {arms,runes,primaryName} from './rewards'
-import {primaryDuration,skillDuration,rollDuration,potionDuration} from './strikeMoves'
+import {arms,runes,primaryName,chainBonus} from './rewards'
+import {streakSeconds} from './encounters'
+import {skillDuration,rollDuration,potionDuration} from './strikeMoves'
 import type {View} from './view'
 import {drawAtlas} from './atlas'
 
@@ -20,6 +21,8 @@ const life=el('#life'), hp=el('#life strong'), hpMax=el('#life small'), hurt=el(
 const sockets=el('#sockets'), where=el('#where'), task=el('#task'), hints=el('#hints')
 const radar=el<HTMLCanvasElement>('#radar'), boss=el('#boss'), healthbar=el('#boss i'), phase=el('#boss span')
 const paths=el('#paths'), notice=el('#notice')
+const chain=el('#streak'),chainCount=el('#streak strong'),chainGrade=el('#streak em'),chainTime=el('#streak i')
+const guard=el('#guard i'),bossHp=el('#boss small'),tactic=el('#tactic')
 const clamp=(n:number,min:number,max:number)=>Math.min(max,Math.max(min,n))
 
 export class Hud{
@@ -79,7 +82,7 @@ export class Hud{
     label(hpMax,'／ '+p.max)
     hurt.style.opacity=String(Math.min(.85,p.flash*5+(low?.22:0)))
     const cd=[f.primaryCd,f.skillCd,f.rollCd,f.potionCd]
-    const max=[primaryDuration[w],skillDuration[w],rollDuration,potionDuration]
+    const max=[f.primaryDuration,skillDuration[w],rollDuration,potionDuration]
     this.cards.forEach((node,i)=>{
       node.style.setProperty('--cd',Math.min(100,100*cd[i]/max[i])+'%')
       label(node.children[2] as HTMLElement,i===3?String(f.potions):i&&cd[i]>0?cd[i].toFixed(1):'')
@@ -90,12 +93,39 @@ export class Hud{
     el('#quest').hidden=!!knight&&innerWidth<810
     if(knight){
       healthbar.style.width=knight.hp/knight.max*100+'%'
+      label(bossHp,Math.ceil(knight.hp/knight.max*100)+'%')
+      guard.style.width=100*(knight.poise??0)/(knight.poiseMax||1)+'%'
       boss.classList.toggle('ringing',f.bellTime>0)
+      boss.classList.toggle('vulnerable',!!knight.broken)
       label(phase,f.bellTime>0?'靠近擊斷鐘繩或離開紅圈　'+f.bellTime.toFixed(1)+' 秒':
-        f.phase===3?'雙重橫掃　留意回身斬':f.phase===2?'鐘繩已落　趁隙追擊':'側向翻滾避開衝鋒')
+        knight.broken?'破綻　'+knight.broken.toFixed(1)+' 秒　趁隙追擊':
+        f.phase===3?'雙重橫掃　留意回身斬':f.phase===2?'避開地面咒印':'削盡金色韌性條可破防')
     }
-    label(task,run.active?(knight?'阻止第八聲鐘響':'第 '+(run.wave+1)+' / 2 波　·　亡者 '+f.enemies.length):
+    const room=run.encounter
+    label(task,room?(knight?'阻止第八聲鐘響':'第 '+(room.wave+1)+' / '+room.total+' 波　'+room.current.title):
       walking?'沿路前進中':this.pickups.length?'點選戰利品拾取':run.room.id==='gate'?'跟隨血跡前往廣場':'選擇下一條路')
+    let tip=''
+    if(room&&room.room.id==='chapel'){
+      tip=room.ward?(room.guarding?'守燈中 · 持續回復':'入圈守燈')+'　'+Math.ceil(room.wardLife)+'%':'燈火已熄'
+    }else if(room?.reviveIn)tip='復生倒數　'+room.reviveIn.toFixed(1)+' 秒'
+    else if(f.enemies.some(u=>u.summoner))tip='先擊殺召魂師'
+    else if(f.enemies.some(u=>u.affix==='shield'))tip='繞到持盾者背後'
+    else if(room&&room.room.id!=='tower'&&room.accepted)tip='挑戰中 · '+room.challenge?.title
+    label(tactic,tip)
+    const peak=room?.peak??run.data.streaks[run.room.id]??0
+    const count=room?.streak??peak
+    chain.hidden=count<2||walking||!!knight||!!room?.wait&&count<3
+    if(!chain.hidden){
+      if(chainCount.textContent!==String(count)){
+        label(chainCount,String(count))
+        if(room&&!this.view.reduced)chainCount.animate([{transform:'scale(1.32)',color:'#fff'},{transform:'scale(1)'}],{duration:200})
+      }
+      const boost=chainBonus(peak)
+      chain.classList.toggle('gold',!!boost)
+      chain.classList.toggle('settled',!room)
+      label(chainGrade,boost?'品質判定 +'+boost:room?'滿 5 提升品質':'本區最高')
+      chainTime.style.transform='scaleX('+(room?room.timeLeft/streakSeconds:0)+')'
+    }
     const available=run.nearest()
     label(hints,touch.matches?'':run.active?'WASD　移動　　 J　連擊　　 Q　武器技　　 空白　閃避':
       (available?'F　'+available.name:'點地面或 WASD 移動')+'　　 B　行囊　　 M　地圖　　 Esc　暫停')

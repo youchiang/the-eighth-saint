@@ -1,0 +1,36 @@
+/* Field journal inlays. The teal and amber deltas also carry explicit signs. */
+#panel .attributes{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;
+  border:1px solid #796345;background:#57493380;line-height:1.6
+}
+.attributes span{display:flex;align-items:center;justify-content:space-between;background:#171718;color:#c9bca6;padding:7px 10px}
+.attributes strong{font:700 18px Georgia,serif;color:#f3debb;font-variant-numeric:tabular-nums}
+#panel .inscription{color:#dfc28e;font:700 14px/1.7 var(--serif);letter-spacing:.06em}
+.trinket,.stone{flex:1;min-width:0;color:#c6bfae}
+.trinket b,.stone b{display:flex;gap:.55em;align-items:baseline;flex-wrap:wrap}
+.trinket small,.stone small{font:600 12px/1.7 system-ui;letter-spacing:.06em}
+.trinket .legend,.trinket .equipped,.stone .boost{display:block;font-size:13px;margin-top:4px;line-height:1.5}
+.trinket .legend{border-top:1px solid #79583680;color:#dcc8aa;padding-top:5px}
+.legend em{font:700 14px var(--serif);letter-spacing:.12em;margin-right:6px;color:#f3ba78}
+.stone .boost,.trinket .equipped{color:#e0c598}
+.modifiers{display:flex;flex-wrap:wrap;gap:1px 1em;font-variant-numeric:tabular-nums}
+.modifiers span{white-space:nowrap}
+.comparison{background:#0d0c0b80;color:#cec7ba;margin-top:14px;padding:10px 12px;border-block:1px solid #69563c80}
+.comparison .modifiers{justify-content:center;margin-top:4px}
+.gain{color:#9bcab5}.loss{color:#e9a692}
+#panel .choices button[aria-pressed=true]:after{align-self:flex-start;font-size:11px}
+@media(min-width:760px){
+  [data-page=bag] #panel{width:min(725px,100%)}
+  #panel .stones{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #panel .stones button{padding:10px 12px;gap:10px;font-size:13px}
+  #panel .stones button img{width:39px;height:39px}
+}
+@media(max-width:560px){
+  .attributes span{display:grid;justify-content:center;gap:3px;font-size:12px;padding:6px 0}
+  .attributes strong{font-size:16px}
+  .trinket b,.stone b{gap:0 .45em}
+  .choices button:has(.trinket),.item:has(.trinket){gap:9px;align-items:flex-start}
+  .trinket .legend,.stone .boost{font-size:12px}
+  .modifiers{gap:1px .65em}
+  .comparison{font-size:13px}
+}

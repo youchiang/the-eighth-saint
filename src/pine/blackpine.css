@@ -301,3 +301,35 @@ em{font-style:normal;color:#eac387}
   #roads .road{padding:5px;gap:2px;font-size:12px}
   .armory button{gap:3px}
 }
+/* Combo marks and defence feedback share the same clock as combat. */
+#task,#tactic,#streak,#boss small{font-variant-numeric:tabular-nums}
+#tactic{margin:5px 0 0;color:#f3cc89;font-size:13px}
+#tactic:empty{display:none}
+#streak{position:relative;font:700 14px var(--serif);margin-top:6px;color:#e2d5ba}
+#streak strong{display:inline-block;font:italic 29px/1.25 Georgia,serif;color:inherit}
+#streak em{display:inline-block;font:12px system-ui;margin-left:11px;color:inherit}
+#streak.gold{color:#ffd48d}
+#streak>div{height:3px;background:#120e0a;margin-top:2px}
+#streak i{display:block;height:100%;transform-origin:left center;background:linear-gradient(90deg,#a65c32,#fad69c)}
+#streak.settled>div{display:none}
+#streak.settled strong{font-size:18px}
+#boss small{margin-left:9px;font:14px Georgia;letter-spacing:0}
+#boss #guard{height:4px;border:none;padding:0;margin:-4px 0 5px;background:#211b16b0}
+#guard i,#boss.ringing #guard i{background:linear-gradient(90deg,#856a39,#f7da91);transition:width .09s}
+#boss.vulnerable span{color:#ffe18a}
+.relic-art{margin:12px auto 16px;width:84px;height:84px;padding:3px;border:1px solid #b7965e;box-shadow:0 0 25px #f8c97a20}
+.relic-art img{width:100%;height:100%;object-fit:cover;filter:saturate(.8)}
+@media(max-width:1000px){
+  #streak.settled{display:none}
+  #streak em{margin-left:6px;font-size:11px}
+  #streak strong{font-size:23px}
+  #tactic{font-size:12px}
+}
+@media(max-height:560px){
+  #streak{font-size:12px;margin:0}
+  #streak strong{font-size:20px}
+  #boss #guard{margin:-5px 0 0}
+  #boss>div{height:9px}
+  .relic-art{width:58px;height:58px;margin:5px auto}
+  [data-page=challenge] #panel{padding:12px 20px 23px}
+}

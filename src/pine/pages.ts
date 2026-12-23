@@ -1,5 +1,8 @@
 import type {Drop, Rune, Weapon, Zone} from './contract'
-import {arms,gear,offer,outfit,primaryName,runes,weapons,type Gear,type RecordData} from './rewards'
+import {
+  arms,gear,offer,outfit,primaryName,runes,weapons,rarity,legends,statKeys,stats,
+  chainBonus,runeQuality,rankDamage,type Gear,type RecordData
+} from './rewards'
 import {names} from './floor'
 import {tales} from './run'
 import {art as artUrl} from '../assets'
@@ -29,54 +32,97 @@ export function recruit(female:boolean,weapon:Weapon,saved:boolean){
     (saved?'<p class="warn">出發將覆蓋上一次的黑松村試玩進度，正式版存檔不受影響。</p>':'')+
     footer(action('begin',saved?'重新出發':'踏入村口','primary'))
 }
-const stats=(g:Gear)=>'攻擊 +'+g.power+'　生命 +'+g.hp+(g.rune?'　附加'+runes[g.rune][0]:'')
-const rarity=['普通','精良','稀有','傳奇']
-const item=(g:Gear)=>art(g.icon)+'<span><b class="q'+g.quality+'">'+rarity[g.quality]+'　'+g.name+'</b>'+stats(g)+'</span>'
-const stone=(r:Rune)=>art(r)+'<span><b>'+runes[r][0]+'</b>'+runes[r][1]+'</span>'
+const percent=(value=0)=>Math.round(value*100)+'%'
+function rolls(g:Gear){
+  return statKeys.filter(key=>g.rolls?.[key]).map(key=>'<span>'+stats[key][0]+' +'+g.rolls![key]+'%</span>').join('')
+}
+function item(g:Gear,label=''){
+  const passive=g.legend&&legends[g.legend]
+  return art(g.icon)+'<span class="trinket">'+
+    '<b class="q'+g.quality+'"><small>'+rarity[g.quality]+'</small>'+g.name+'</b>'+
+    '<span class="modifiers"><span>攻擊 +'+g.power+'</span><span>生命 +'+g.hp+'</span>'+rolls(g)+'</span>'+
+    (passive?'<span class="legend"><em>'+passive[0]+'</em>'+passive[1]+'</span>':'')+
+    (label?'<span class="equipped">'+label+'</span>':'')+'</span>'
+}
+function stone(r:Rune,rank:number,from?:number){
+  const grade=from===undefined?rarity[rank]:rarity[from]+' → '+rarity[rank]
+  return art(r)+'<span class="stone"><b class="q'+rank+'"><small>'+grade+'</small>'+runes[r][0]+'</b>'+
+    runes[r][1]+(rank?'<span class="boost">所有攻擊與技能 +'+rankDamage(rank)+'%</span>':'')+'</span>'
+}
+function attributes(d:RecordData){
+  const set=outfit(d)
+  const metric=(name:string,n:number|string)=>'<span>'+name+'<strong>'+n+'</strong></span>'
+  const bonus=Object.values(set.runeBonus??{}).reduce((sum,n)=>sum+n,0)
+  return '<div class="attributes">'+metric('攻擊',set.power)+metric('生命上限',set.maxHp)+
+    metric('主攻速度','+'+percent(set.haste))+metric('暴擊率',percent(set.crit))+
+    metric('暴擊傷害','+'+percent(set.critDamage))+metric('元素傷害','+'+percent(set.elemental))+
+    '</div><p class="inscription">符文增傷　+'+percent(bonus)+(d.curse?'　·　血誓生效':'')+'</p>'
+}
 
 export function inventory(d:RecordData,full=false){
   const set=outfit(d)
-  const stones=d.owned.map(r=>'<button data-go="socket-'+r+'" aria-pressed="'+d.socketed.includes(r)+'">'+stone(r)+'</button>')
-  const items=d.bag.map(g=>'<button data-go="equip-'+g.id+'" aria-pressed="'+(d.equipped===g.id)+'">'+item(g)+'</button>')
-  return head('行囊與符文',identity(d))+
-    '<p class="stats">攻擊 '+set.power+'　·　生命 '+set.maxHp+(d.curse?'　·　血誓生效':'')+'</p>'+armory(d.weapon,set.runes)+
+  const stones=d.owned.map(r=>'<button data-go="socket-'+r+'" aria-pressed="'+d.socketed.includes(r)+'">'+stone(r,d.ranks[r]??0)+'</button>')
+  const items=d.bag.map(g=>'<button data-go="equip-'+g.id+'" aria-pressed="'+(d.equipped===g.id)+'">'+
+    item(g,g.id==='heirloom'?'上一輪遺印':'')+'</button>')
+  return head('行囊與符文',identity(d))+attributes(d)+armory(d.weapon,set.runes)+
     '<h3>符文　'+d.socketed.length+' / 3</h3>'+
     (full?'<p class="warn">插槽已滿，請先取下一枚符文。</p>':'')+
-    (stones.length?'<div class="choices">'+stones.join('')+'</div>':'<p>清除廣場的亡者，取得第一枚符文。</p>')+
+    (stones.length?'<div class="choices stones">'+stones.join('')+'</div>':'<p>清除廣場的亡者，取得第一枚符文。</p>')+
     '<h3>隨身信物　'+(items.length?'已佩戴 1 件':'尚未取得')+'</h3>'+
-    (items.length?'<div class="choices">'+items.join('')+'</div><p>信物附加的符文不佔插槽，相同效果不疊加。</p>':'')+
+    (items.length?'<div class="choices">'+items.join('')+'</div><p>信物附加的符文不佔插槽。若已持有同名符文，採用其品質，效果只計一次。</p>':'')+
     footer(enter)
 }
+
+function comparison(g:Gear,old:Gear){
+  const change=(label:string,n:number,unit='')=>n?'<span class="'+(n>0?'gain':'loss')+'">'+label+' '+(n>0?'+':'')+n+unit+'</span>':''
+  return '<div class="comparison">換下 '+old.name+
+    '<div class="modifiers">'+change('攻擊',g.power-old.power)+change('生命',g.hp-old.hp)+
+    statKeys.map(k=>change(stats[k][0],(g.rolls?.[k]??0)-(old.rolls?.[k]??0),'%')).join('')+'</div>'+
+    (old.legend&&old.legend!==g.legend?'<span class="loss">失去「'+legends[old.legend][0]+'」</span>':'')+'</div>'
+}
+function spoils(d:RecordData,zone:Zone){
+  const peak=d.streaks[zone]??0
+  const bonus=d.bonus?.includes(zone)?{granary:'詛咒寶箱　傳奇信物',graves:'獻血儀式　保底稀有',crypt:'隱藏菁英　滿值詞條'}[zone as 'granary'|'graves'|'crypt']:''
+  const chain=chainBonus(peak)?'最高 '+peak+' 連殺　品質判定 +'+chainBonus(peak):''
+  return bonus||chain?'<p class="inscription">'+[chain,bonus].filter(Boolean).join('　·　')+'</p>':''
+}
+
 export function loot(d:RecordData,drop:Drop){
   const zone=drop.id.split('-')[0] as Zone
   const equipped=d.bag.find(g=>g.id===d.equipped)
   if(drop.type==='rune'){
-    return head('選取一枚符文',names[zone])+
-      '<p>'+(d.socketed.length<3?'選定後立即鑲入武器，可隨時在行囊內替換。':'插槽已滿，新符文會放進行囊。')+'</p>'+
-      '<div class="choices">'+offer(d,zone).map(r=>action('take-'+r,stone(r),'')).join('')+'</div>'+footer(action('close','稍後再選'))
+    const picks=offer(d,zone)
+    return head('選取一枚符文',names[zone])+spoils(d,zone)+
+      '<p>'+(picks.some(r=>d.owned.includes(r))?'選擇同名符文可永久提升品質，無須重複鑲嵌。':
+      d.socketed.length<3?'選定後立即鑲入武器，可隨時在行囊內替換。':'插槽已滿，新符文會放進行囊。')+'</p>'+
+      '<div class="choices">'+picks.map(r=>action('take-'+r,
+        stone(r,runeQuality(d,zone,r),d.owned.includes(r)?d.ranks[r]??0:undefined),'')).join('')+'</div>'+footer(action('close','稍後再選'))
   }
-  const altar=drop.type==='altar',chest=drop.type==='chest'
-  const g=gear(d,zone,drop.quality)
-  return head(drop.name,names[zone])+(altar?
-    '<p class="lead">墓碑上的名字逐一消失。你可以用自己的血填上最後一行。</p><p class="warn">本輪遠征攻擊 +8，生命上限 −45。立誓後無法反悔。</p>':
+  if(drop.type==='altar'){
+    return head(drop.name,names[zone])+
+      '<p class="lead">墓碑上的名字逐一消失。你可以用自己的血填上最後一行。</p><p class="warn">本輪遠征攻擊 +8，生命上限 −45。立誓後無法反悔。</p>'+
+      footer(action('close','稍後再來')+action('take','立下血誓','primary'))
+  }
+  const chest=drop.type==='chest',g=gear(d,zone,drop.quality)
+  return head(chest?drop.name:'拾獲信物',names[zone])+spoils(d,zone)+
     (chest?'<p>回復全部生命並補充兩瓶藥水，上限五瓶。</p>':'')+
-    '<div class="item">'+item(g)+'</div>'+(g.rune?'<p>'+runes[g.rune][1]+'</p>':'')+
-    '<p>目前佩戴　'+(equipped?equipped.name+'<br>'+stats(equipped):'無')+'</p>')+
-    footer(action('close','稍後再來')+action('take',altar?'立下血誓':'拾取並佩戴','primary'))
+    '<div class="item">'+item(g)+'</div>'+(g.rune?'<p><em>附加'+runes[g.rune][0]+'</em>　'+runes[g.rune][1]+'</p>':'')+
+    (equipped?comparison(g,equipped):'')+
+    footer(action('close','稍後再來')+action('take','拾取並佩戴','primary'))
 }
 
 export function ritual(){
   return head('沉鐘地窖','守鐘騎士　·　奧斯溫',false)+
     '<div class="story"></div><p class="lead">騎士抓起尼爾冰冷的手，將拇指按進糧冊。<br>「算上墳裡的，還缺三個。你們倒是來得正好。」</p>'+
-    '<p>鐘繩升起時，騎士會免疫傷害。靠近攻擊鐘繩可讓他昏迷。<br>若來不及，翻滾或離開紅圈。鐘聲命中會替他回血，並再度響起。</p>'+
+    '<p>騎士會三次升起鐘繩，儀式期間免疫傷害。<br>五秒內擊斷鐘繩使他昏迷，或翻滾、離開紅圈避開鐘聲。<br>鐘聲擊中你會替騎士回血，並讓他再度敲鐘。</p>'+
     footer(action('close','迎戰奧斯溫','primary'))
 }
 export function conclusion(d:RecordData){
   const prize=d.bag.find(g=>g.id==='tower')!
   return head('第八聲沒有響起','BLACKPINE　 /　 '+d.cycle,false)+
     '<div class="story end"></div><p class="lead">'+tales.tower+'<br>你將兵牌交還軍需官。雪地裡，領糧的亡者終於停下了腳步。</p>'+
-    '<p class="stats">擊殺 '+d.kills+'　·　倒下 '+d.deaths+'　·　符文 '+d.owned.length+' / 8</p>'+
-    '<div class="item">'+item(prize)+'</div><p>下一輪保留符文與遺印，重新生成道路與掉寶。'+
+    '<p class="stats">擊殺 '+d.kills+'　·　倒下 '+d.deaths+'　·　最高連殺 '+Math.max(0,...Object.values(d.streaks))+'　·　符文 '+d.owned.length+' / 8</p>'+
+    '<div class="item">'+item(prize)+'</div><p>下一輪繼承符文、品質與遺印，重新生成道路與掉寶。'+
     (d.cycle<5?'敵人生命提高至初始的 '+(100+d.cycle*25)+'%。':'敵人生命已達初始的兩倍。')+'</p>'+
     footer(action('home','回到標題')+action('cycle','再次遠征','primary'))
 }
@@ -105,9 +151,12 @@ export function guide(){
       ['攻擊','按住 J 或主攻鍵自動瞄準。按住敵人或滑鼠右鍵可指定方向。'],
       ['武器技','按 Q 施展。更換武器會同時改變主攻和武器技。'],
       ['閃避','空白鍵翻滾。臨近命中時閃避，下一擊強化 80%。'],
+      ['破防','持續攻擊菁英和首領削減韌性。武器技與完美閃避反擊特別有效，破防時趁隙追擊。'],
+      ['菁英','汲血命中會回血，冰爆會凍結地面，鏡像會召喚分身。狂暴在半血後加速，護盾可從側後突破。'],
+      ['連殺','五秒內再擊殺可延續連殺。最高連殺達 5、10、15 時，本區符文與信物的品質判定各提高 12 點，最多 36 點。'],
       ['治療','R 使用一瓶藥水。清除一區會回血並補充一瓶。'],
       ['探索','點地名可沿路前進。點戰利品或靠近按 F 拾取。'],
-      ['符文','B 開行囊。試試裂地配火球，或分裂配雷電。'],
+      ['符文','B 開行囊。普通、魔法、稀有、傳奇每階多 3% 增傷。試試裂地配火球，或分裂配雷電。'],
       ['遠征','M 查看地圖和手記，Esc 暫停。每次清區與拾取都會自動儲存。']
     ].map(([label,body])=>'<em>'+label+'</em><span>'+body+'</span>').join('')+'</div>'+
     footer(action('close','返回','primary'))

@@ -1,12 +1,13 @@
 import {loadActors} from '../actors'
 import {setAudio,sound} from '../audio.js'
+import {setImpactAudio,impactSound} from './impactAudio'
 import {Run,tales,type GameEvent} from './run'
 import {View} from './view'
 import {Controls} from './controls'
 import {Hud,el} from './hud'
 import {drawAtlas} from './atlas'
 import {names} from './floor'
-import {createRecord,readRecord,saveRecord,nextCycle,runes,stones,weapons,type RecordData} from './rewards'
+import {createRecord,readRecord,saveRecord,nextCycle,runes,stones,weapons,rarity,type RecordData} from './rewards'
 import type {Drop,Effect,Rune,Weapon,Zone} from './contract'
 import * as pages from './pages'
 
@@ -72,8 +73,18 @@ function changed(event:GameEvent,detail?:string){
       hud.toast('')
       if(run.active)sound(detail==='tower'?'boss':'rope')
       if(detail==='tower')show('ritual',pages.ritual())
+      else if(run.encounter?.challenge){
+        const trial=run.encounter.challenge
+        show('challenge','<div class="caption">'+run.room.name+'　／　額外挑戰</div>'+
+          '<h2>'+trial.title+'</h2><div class="relic-art">'+pages.art(trial.icon)+'</div>'+
+          '<p class="lead">'+trial.body+'</p><p class="warn">'+trial.risk+'</p><p><em>額外獎勵　'+trial.reward+'</em></p>'+
+          '<div class="buttons">'+pages.action('decline','略過挑戰')+pages.action('accept',trial.accept,'primary')+'</div>')
+      }else if(detail==='chapel')hud.toast('站在金圈內回復生命，守住一盞燈可多得一瓶藥水。',4)
+      else if(detail==='square'&&run.active)hud.toast('在 5 秒內接續擊殺，5 連殺起可提升掉寶品質。',4)
       break
-    case 'wave': hud.toast('更多亡者正在靠近',1.1);break
+    case 'wave': hud.toast('下一波　'+(run.encounter?.nextTitle??''),1.35);break
+    case 'tip': hud.toast(detail??'',2.5);break
+    case 'combo': sound('level');break
     case 'clear':
       sound('level')
       hud.refresh()
@@ -82,7 +93,7 @@ function changed(event:GameEvent,detail?:string){
     case 'take':
       sound('loot')
       hud.refresh()
-      hud.toast('已取得　'+(stones.includes(detail as Rune)?runes[detail as Rune][0]:detail),2)
+      hud.toast('已取得　'+(stones.includes(detail as Rune)?rarity[run.data.ranks[detail as Rune]??0]+' · '+runes[detail as Rune][0]:detail),2)
       break
     case 'full': bag(true);break
     case 'dead': sound('death');show('fallen',pages.fallen(run.data));break
@@ -92,13 +103,14 @@ function changed(event:GameEvent,detail?:string){
 
 function effect(e:Effect){
   view.effect(e)
+  impactSound(e)
   switch(e.type){
-    case 'hit': sound(e.target===0?'hurt':'hit');break
+    case 'hit': if(e.target===0)sound('hurt');break
     case 'heal': if((e.amount||0)>20)sound(e.target?'toll':'potion');break
     case 'burst': sound(e.target?'snap':e.element==='fire'?'fire':'nova');break
-    case 'stagger': if((e.duration??0)>1)hud.toast('鐘繩已斷　趁現在追擊',1.8);break
+    case 'stagger': if(e.kind==='boss'&&!e.broken)hud.toast('鐘繩已斷　趁現在追擊',1.7);break
     case 'perfect': sound('snap');break
-    case 'death': if(e.target)sound('coin');break
+    case 'death': break
     case 'impact': break
     default:
       sound(({slash:'swing',arrow:'arrow',roll:'dash',arc:'zap',charge:'dash',crack:'crack',bell:'eighth',bolt:'magic'})[e.type])
@@ -151,12 +163,19 @@ function go(id:string){
     if(active)pause()
   }
   setAudio(audio)
+  setImpactAudio(audio)
   sound('click')
   switch(key){
     case 'screen':
       (document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.())?.catch(()=>{})
       break
     case 'close':dismiss();break
+    case 'accept':
+    case 'decline':
+      run.encounter?.choose(key==='accept')
+      if(run.encounter?.accepted)hud.toast('挑戰已開始　'+run.encounter.challenge!.reward,2)
+      dismiss()
+      break
     case 'home':lobby.inert=world.inert=false;home();break
     case 'reload':location.reload();break
     case 'help':show('help',pages.guide());break
@@ -244,7 +263,10 @@ function frame(now:number){
     lag-=1/60
   }
   const bell=run.fight.bellTime>0
-  if(!ringing&&bell){sound('rope');hud.toast('鐘聲命中會吸血，騎士將再次敲鐘。',3)}
+  if(!ringing&&bell){
+    sound('rope')
+    hud.toast(run.data.weapon==='sword'?'靠近鐘繩，按住主攻。':'按住鐘繩瞄準，或靠近後按住主攻。',3)
+  }
   ringing=bell
   view.draw(controls.destination)
   hud.draw(controls.walking)

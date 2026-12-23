@@ -196,6 +196,58 @@ export class Effects {
     }
   }
 
+  private collapse(cast:Cast,t:number,color:number){
+    const {e,seed}=cast
+    const fade=1-t
+    const a=e.pushAngle??0
+    const p=up(e,e.kind==='ghoul'?.64:1)
+    this.mark.spot(up(e,.063),.91,0x381615,.6*fade,true)
+    if(this.quiet){
+      this.light.spot(p,.5,color,.43*fade)
+      return
+    }
+    const count=this.low?6:10
+    if(e.element==='fire'){
+      for(let j=0;j<count;j++){
+        const pulse=noise(j+seed)
+        const head=at(e,j*2.4,.19+pulse*.49,t*(1.57+pulse*1.42))
+        const tail=up(head,head.y-.35*fade)
+        this.light.stroke(tail,head,.065,color,0,fade)
+        this.light.spot(head,.09,ivory,fade)
+        this.mark.spot(tail,.32,0x291d15,.61*fade)
+      }
+    }else if(e.element==='frost'){
+      for(let j=0;j<count;j++){
+        const pulse=noise(j+seed)
+        const v=at(e,j*2.4,t*(1+pulse),max(.08,.9+t*(1.55+pulse)-4*t*t))
+        this.mark.crystal(v,.13*fade,.31*fade,0x5a879c,.91*fade,j)
+        this.light.crystal(v,.069*fade,.25*fade,color,.77*fade,j)
+      }
+    }else if(e.element==='lightning'){
+      for(let j=0;j<3;j++){
+        const r=a+j*tau/3
+        const middle=at(e,r+.41,.36+t,.57)
+        const end=at(e,r,1+t*.48,.09)
+        this.light.stroke(p,middle,.066,color,.86*fade**3)
+        this.light.stroke(middle,end,.052,pale,.89*fade**3)
+      }
+    }else{
+      this.scatter(cast,p,t,color,.83)
+      if(e.weapon==='bow'){
+        // Two splinters turn away from the arrow's original travel line.
+        for(const side of [-1,1]){
+          const base=at(e,a+side*.7,t,max(.05,.9+t-3*t*t))
+          this.mark.stroke(base,at(base,a+side*t*5,.36,base.y+.16),.076,0xc49866,fade)
+        }
+      }else if(e.weapon==='staff'){
+        this.light.arc(e,.36+t,.047,color,fade**2,0,tau,.85-t*.57)
+      }else{
+        const width=.32+min(.72,t*1.9)
+        this.light.stroke(at(e,a-1.57,width,.7),at(e,a+1.57,width,1.36),.075,ivory,fade**5)
+      }
+    }
+  }
+
   private paint(cast:Cast) {
     const {e,seed}=cast
     const t=clamp(cast.age/cast.duration)
@@ -246,14 +298,18 @@ export class Effects {
         }
         break
       }
-      case 'death':{
-        this.mark.spot(center,.9,0x421c1a,.51*fade,true)
-        this.scatter(cast,up(e,.67),t,color,.91)
-        break
-      }
+      case 'death':this.collapse(cast,t,color);break
       case 'hit':{
         const point=cast.point??up(e,.96)
-        this.scatter(cast,point,t,color,.87)
+        const strong=e.critical||e.perfect||e.heavy
+        if(strong&&!this.quiet){
+          for(const side of [-1,1]){
+            const direction=(e.pushAngle??0)+side*.79
+            const tip=at(point,direction,.46+t*.63,point.y+side*.52)
+            this.light.stroke(point,tip,.085,core,fade**2,0)
+          }
+        }
+        this.scatter(cast,point,t,color,strong?1.08:.72)
         this.light.spot(point,.36+fade*.21,color,.64*fade**2)
         this.light.spot(point,.157,core,.93*fade)
         this.light.spot(center,1.06,color,.19*fade,true)
@@ -274,6 +330,14 @@ export class Effects {
       }
       case 'stagger':case 'perfect':case 'heal':{
         const r=(e.type==='stagger'?1.87:1.02)*(1-.32*fade**2)
+        if(e.broken){
+          for(let i=0;i<5;i++){
+            const a=i*tau/5
+            this.light.arc(e,r,.085,0xffad4b,fade,a+t*.36,.75)
+            this.mark.crystal(at(e,a,r*.8,.1+.4*fade),.12,.28*fade,0xd29c49,.91*fade,a)
+          }
+          break
+        }
         this.light.arc(e,r,.062,color,.65*fade)
         for(let j=0;j<(this.quiet?3:8);j++){
           const angle=seed+tau*j/8

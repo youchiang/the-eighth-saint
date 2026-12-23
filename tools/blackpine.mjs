@@ -11,7 +11,8 @@ const read=file=>readFileSync(file,'utf8')
 writeFileSync(root+'blackpine.js',result.outputFiles[0].contents)
 const html=read('src/pine/index.html').replace('</head>',()=>`<!--\n${read('node_modules/three/LICENSE')}\n${read('node_modules/fflate/LICENSE')}\n-->\n</head>`)
 writeFileSync(root+'blackpine.html',html)
-for(const name of ['oswin.png','blackpine.css','pine.woff2','OFL-pine.txt'])
+writeFileSync(root+'blackpine.css',['blackpine.css','items.css'].map(file=>read('src/pine/'+file)).join('\n'))
+for(const name of ['oswin.png','pine.woff2','OFL-pine.txt'])
   copyFileSync('src/pine/'+name,root+name)
 console.log('Blackpine chapter ready at blackpine.html')
 
@@ -22,7 +23,7 @@ if(process.argv.includes('--offline')){
   const types={svg:'image/svg+xml',webp:'image/webp',png:'image/png',woff2:'font/woff2'}
   const inline=text=>text.replace(/art\/[a-z0-9]+\.webp|trim\.svg|oswin\.png|pine\.woff2/g,
     file=>'data:'+types[file.split('.').pop()]+';base64,'+base64(file))
-  const icons='sword bow staff spin split lightning crack fire frost blood echo potion dash multi amulet ring relic7 floor masonry'
+  const icons='sword bow staff spin split lightning crack fire frost blood echo potion dash multi amulet ring relic7 floor masonry chest'
     .split(' ').map(name=>'art/'+name+'.webp')
   const bytes=Object.fromEntries([...icons,'models/actors.glb'].map(file=>[file,base64(file)]))
   const bootstrap=`window.assets=Object.fromEntries(Object.entries(${JSON.stringify(bytes)}).map(([file,data])=>{

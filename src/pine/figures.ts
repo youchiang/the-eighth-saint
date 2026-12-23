@@ -5,6 +5,7 @@ import {Effects} from './effects'
 import {at,clamp,tau,up,type Vertex} from './effectsMesh'
 import {RelicShapes} from './effectsProps'
 import {skillDuration} from './strikeMoves'
+import {vigilRadius} from './encounters'
 
 const {cos,sin,PI,max,min}=Math
 const quality=[0xd4c3a1,0x84cfff,0xc693ee,0xffad4b]
@@ -14,6 +15,9 @@ const size:Record<Unit['kind'],number>={
 type Puppet={
   model:T.Object3D; kind:Unit['kind']; attack:number; reverse:boolean; special:boolean
   lastSeen:number; fall:number
+  recoil?:{at:number;angle:number;strength:number}
+  contact?:{at:number;pose:number}
+  fatal?:Effect
 }
 type ObjectSlot={mesh:T.Mesh;lastSeen:number}
 
@@ -30,10 +34,31 @@ export class Figures {
     this.fx=new Effects(scene,low)
   }
 
-  effect(event:Effect) {
+  effect(event:Effect, battle:Battlefield) {
+    if(event.type==='hit'&&event.target){
+      const victim=this.puppets.get(event.target)
+      const strong=event.heavy||event.critical||event.perfect||event.finisher
+      if(victim){
+        const angle=event.pushAngle??Math.atan2(event.z-battle.player.z,event.x-battle.player.x)
+        const resistance=victim.kind==='boss'?.27:victim.kind==='warden'?.54:1
+        const strength=resistance*(strong?.22:.105)
+        if(!victim.recoil||battle.time-victim.recoil.at>.09||victim.recoil.strength<strength)
+          victim.recoil={at:battle.time,angle,strength}
+      }
+      const hero=this.puppets.get(0),p=battle.player
+      // Hold the strike pose, never the simulation clock. A roll or another
+      // swing can cancel it. A delayed ricochet cannot rewind a later attack.
+      if(hero&&strong&&p.attack>.38&&p.attack<.68&&
+          ((event.weapon??battle.loadout.weapon)==='sword'||event.heavy)&&
+          (!hero.contact||battle.time-hero.contact.at>.15))
+        hero.contact={at:battle.time,pose:p.attack}
+    }
     if(event.type==='death' && event.target!==undefined){
       const puppet=this.puppets.get(event.target)
-      if(puppet && puppet.fall<0)puppet.fall=0
+      if(puppet&&puppet.fall<0){
+        puppet.fall=0
+        puppet.fatal=event
+      }
     }
     this.fx.offer(event)
   }
@@ -79,7 +104,16 @@ export class Figures {
     }
 
     const special=u.kind==='warden'||u.kind==='boss'
-    model.rotation.y=PI/2-u.angle
+    model.rotation.set(0,PI/2-u.angle,0,'YXZ')
+    if(puppet.recoil&&!this.reduced){
+      const recoil=puppet.recoil,t=clamp((battle.time-recoil.at)/.23)
+      const push=recoil.strength*Math.min(1,.57+t*3)*(1-t)**2
+      const local=recoil.angle-u.angle
+      model.rotation.x=push*cos(local)
+      model.rotation.z=push*sin(local)
+      model.position.x+=cos(recoil.angle)*push*.67
+      model.position.z+=sin(recoil.angle)*push*.67
+    }
     model.userData.tier=special?2:0
     if(!u.id){
       const {weapon,runes}=battle.loadout
@@ -108,7 +142,18 @@ export class Figures {
       mark.arc(u,r,.041,0xc15132,.86)
       for(let i=0;i<4;i++)mark.arc(u,r+.064,.055,0xe69850,.83,i*PI/2-.115,.23)
     }
-    pose(model as T.Group,clock+u.id*.73,u.moving,u.attack,!u.id?battle.loadout.weapon:'',u.flash>0)
+    if(u.broken){
+      model.rotation.x+=.24
+      model.position.y-=.12
+      for(let j=0;j<3;j++)mark.arc(u,special?1.32:.87,.05,0xf9d176,.9,j*tau/3,1.33)
+    }
+    let attack=u.attack
+    if(puppet.contact&&!this.reduced&&u.roll<0&&u.attack>=puppet.contact.pose){
+      const t=battle.time-puppet.contact.at
+      const release=clamp((t-.05)/.085)
+      attack=puppet.contact.pose+release*(u.attack-puppet.contact.pose)
+    }
+    pose(model as T.Group,clock+u.id*.73,u.moving,attack,!u.id?battle.loadout.weapon:'',u.flash>0)
     if(!u.id) regalia(model as T.Group,1,0)
     if(u.hp<=0 && puppet.fall<0)puppet.fall=0
   }
@@ -136,7 +181,7 @@ export class Figures {
     if(hand)return hand.getWorldPosition(new T.Vector3())
   }
 
-  private drawLoot(d:Drop,time:number){
+  private drawLoot(d:Drop,time:number,player:Point){
     const {mark,light}=this.fx
     const color=quality[d.quality]??quality[1]
     if(d.type==='seal'){
@@ -169,15 +214,22 @@ export class Figures {
     mesh.rotation.x=floating?-.44:0
     this.shadow(d,floating?.72:1.4)
     if(altar){
-      const fire=up(d,1.56)
-      light.spot(fire,.75+.05*bob,0xd82212,.69)
+      const vigil=d.type==='shrine'
+      const guarding=vigil&&Math.hypot(player.x-d.x,player.z-d.z)<=vigilRadius
+      const warm=vigil?(guarding?0x85d4c8:0xe3ac4a):0xd82212
+      if(vigil){
+        // A broken outline stays distinct from solid hostile circles.
+        for(let i=0;i<12;i++)mark.arc(d,vigilRadius,.063,warm,.85,i*tau/12,.46)
+        mark.arc(d,vigilRadius,.45,warm,.16,0,tau,.045,0)
+      }
+      light.spot(up(d,1.56),.75+.05*bob,warm,.69)
       for(let i=0;i<7;i++){
         const a=i*2.4
         const flame=at(d,a,.285,1.42+.094*sin(2*tick+i))
-        light.crystal(flame,.12,.36+.16*cos(6*tick+i),i%3?0xea3516:0xfcaa62,.73,a)
+        light.crystal(flame,.12,.36+.16*cos(6*tick+i),i%3?warm:0xfcdfaa,.73,a)
       }
-      light.arc(d,1.38,.036,0xe35127,.6)
-      light.spot(up(d,.043),2.28,0xb11f12,.21,true)
+      light.arc(d,1.38,.036,warm,.6)
+      light.spot(up(d,.043),2.28,warm,.21,true)
       return
     }
     if(d.type==='chest'){
@@ -215,15 +267,28 @@ export class Figures {
         const model=puppet.model
         puppet.fall+=dt
         const t=clamp(puppet.fall/.79)
-        const fall=min(1,t*1.73)
-        model.rotation.x=-1.52*fall*fall
+        const fatal=puppet.fatal
+        const ice=fatal?.element==='frost'&&!this.reduced
+        const fall=min(1,t*(ice?1.1:1.73))
+        const angle=fatal?.pushAngle??puppet.recoil?.angle
+        const local=angle!==undefined?angle-(PI/2-model.rotation.y):PI
+        const tilt=(ice?.25:1.52)*fall*fall
+        model.rotation.x=tilt*cos(local)
+        model.rotation.z=tilt*sin(local)
+        if(fatal&&angle!==undefined&&!this.reduced&&!ice){
+          const force=fatal.weapon==='sword'?1.75:fatal.weapon==='bow'?.92:1.25
+          const d=force*t*(1-.5*t)*.53
+          model.position.x=fatal.x+cos(angle)*d
+          model.position.z=fatal.z+sin(angle)*d
+        }
+        if(id&&ice)model.scale.setScalar(size[puppet.kind]*max(0,1-2*max(0,t-.18)))
         model.position.y=fall*.185-(id?max(0,t-.61)*2:0)
         if(!id||t<1)continue
       }
       if(puppet.lastSeen!==this.frame)this.remove(id,puppet)
     }
     for(const tell of battle.tells)this.fx.warn(tell)
-    for(const d of drops)if(Math.hypot(d.x-focus.x,d.z-focus.z)<22)this.drawLoot(d,time)
+    for(const d of drops)if(Math.hypot(d.x-focus.x,d.z-focus.z)<22)this.drawLoot(d,time,battle.player)
     for(const [id,slot] of this.items){
       if(slot.lastSeen===this.frame)continue
       slot.mesh.removeFromParent()

@@ -1,8 +1,9 @@
 import type {Effect,Element,Loadout,Point,Unit} from './contract'
 import {ahead,angle,bodySize,distance,point,reach,segmentDistance,sight,type Passage} from './strikeSpace'
 
-type Strike = Loadout & {
+export type Strike = Loadout & {
   origin:Point; angle:number; skill:boolean; echo:boolean; element:Element
+  critical:boolean; perfect:boolean
   struck:Set<number>; triggered:boolean
 }
 type Projectile = {
@@ -14,7 +15,7 @@ interface Arena {
   enemies:Unit[]
   events:Effect[]
   canStand:Passage
-  wound(u:Unit,raw:number,element:Element,disrupt:boolean):number
+  wound(u:Unit,raw:number,element:Element,disrupt:boolean,strike:Strike,direct:boolean):number
   slow(u:Unit):void
   heal(hp:number):void
 }
@@ -36,18 +37,24 @@ export class Strikes {
   private shots:Projectile[]=[]
   private swings:{ticks:number;strike:Strike;width:number;radius:number}[]=[]
 
-  constructor(private arena:Arena){}
+  constructor(private arena:Arena,private roll:()=>number){}
 
   release(build:Loadout,aim:number,skill:boolean,multiplier:number){
+    // One roll per release. Multi-shot, echoes and delayed effects cannot reroll it.
+    const critical=this.roll()<(build.crit??0)
+    const bonus=build.runes.reduce((sum,id)=>sum+(build.runeBonus?.[id]??0),0)
+    const power=build.power*multiplier*(1+bonus)*(critical?1+(build.critDamage??.65):1)
     const strike:Strike={
-      ...build, runes:[...build.runes], power:build.power*multiplier,
+      ...build, runes:[...build.runes], power, critical, perfect:multiplier>1,
       origin:point(this.arena.player), angle:aim, skill, echo:false,
       element:hue(build,skill), triggered:false, struck:new Set()
     }
     this.cast(strike)
-    if(strike.runes.includes('echo')){
-      this.echoes.push({ticks:17,strike:{...strike,echo:true,power:strike.power*.54,struck:new Set(),triggered:true}})
-    }
+    const repeat=(ticks:number,ratio:number)=>this.echoes.push({
+      ticks,strike:{...strike,echo:true,power:power*ratio,struck:new Set(),triggered:true}
+    })
+    if(strike.runes.includes('echo'))repeat(17,.54)
+    if(skill&&strike.legend==='aftershock')repeat(30,.5)
   }
 
   tick(){
@@ -153,6 +160,12 @@ export class Strikes {
       sight(this.arena.canStand,p,u)).sort((a,b)=>distance(p,a)-distance(p,b))
   }
 
+  private hurt(s:Strike,u:Unit,power:number,element=s.element,direct=false){
+    const magical=s.weapon==='staff'||element==='fire'||element==='lightning'||element==='frost'
+    const raw=power*(magical?1+(s.elemental??0):1)
+    return this.arena.wound(u,raw,element,direct&&s.skill,s,direct)
+  }
+
   private rift(s:Strike,origin:Point,dir:number,range:number,width:number,power:number){
     const length=reach(this.arena.canStand,origin,dir,range,.1)
     const end=ahead(origin,dir,length)
@@ -160,7 +173,7 @@ export class Strikes {
     for(const u of this.arena.enemies){
       if(u.hp<=0 || segmentDistance(u,origin,end)>width/2+bodySize(u)*.5 || !sight(this.arena.canStand,origin,u))continue
       if(s.skill && s.weapon==='sword')this.hit(s,u,power)
-      else this.arena.wound(u,power,s.element,false)
+      else this.hurt(s,u,power)
     }
     if(s.runes.includes('fire')){
       const burned=new Set<number>()
@@ -170,7 +183,7 @@ export class Strikes {
         for(const u of this.near(p,1.65)){
           if(burned.has(u.id))continue
           burned.add(u.id)
-          this.arena.wound(u,s.power*.56,'fire',false)
+          this.hurt(s,u,s.power*.56,'fire')
         }
       }
     }
@@ -179,7 +192,7 @@ export class Strikes {
   private hit(s:Strike,u:Unit,damage:number){
     if(s.struck.has(u.id))return
     s.struck.add(u.id)
-    const dealt=this.arena.wound(u,damage,s.element,s.skill)
+    const dealt=this.hurt(s,u,damage,s.element,true)
     if(!dealt)return
     const runes=s.runes
     if(runes.includes('frost'))this.arena.slow(u)
@@ -193,14 +206,14 @@ export class Strikes {
       this.rift(s,start,s.angle,5.6,1.8,s.power*.65)
     }else if(runes.includes('fire')&&!hasRift){
       this.burst(u,2.15,'fire')
-      for(const other of this.near(u,2.15))this.arena.wound(other,s.power*.52,'fire',false)
+      for(const other of this.near(u,2.15))this.hurt(s,other,s.power*.52,'fire')
     }
     const split=runes.includes('split')
     const lightning=runes.includes('lightning')
     if(!split&&!lightning)return
     const seen=new Set([u.id])
     let source=u
-    if(lightning && u.hp>0)this.arena.wound(u,s.power*.28,'lightning',false)
+    if(lightning && u.hp>0)this.hurt(s,u,s.power*.28,'lightning')
     if(lightning)this.burst(u,1.14,'lightning')
     const count=lightning?(split?5:3):2
     for(let i=0;i<count;i++){
@@ -209,7 +222,9 @@ export class Strikes {
       seen.add(victim.id)
       const element=lightning?'lightning':s.element
       this.arena.events.push({...point(source),end:point(victim),owner:0,type:'arc',element,duration:.19})
-      this.arena.wound(victim,s.power*(lightning&&split?.87:.56),element,false)
+      // Preserve the first jump, but a full chain shouldn't erase a flank at once.
+      const falloff=lightning&&split ? .87 * .86 ** i : .56
+      this.hurt(s,victim,s.power*falloff,element)
       if(runes.includes('frost'))this.arena.slow(victim)
       if(lightning)source=victim
     }

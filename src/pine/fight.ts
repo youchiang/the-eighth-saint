@@ -1,21 +1,24 @@
 import {rng} from '../map'
 import type {Battlefield,Effect,Element,Input,Loadout,Monster,Point,Tell,Unit} from './contract'
 import {ahead,angle,bodySize,distance,inShape,move,point,reach,segmentDistance,sight,type Passage} from './strikeSpace'
-import {Strikes} from './strikePlayer'
+import {Strikes,type Strike} from './strikePlayer'
+import {armor,execute,poiseCost} from './strikeDefense'
 import {bellDuration,foes,fps,moves,perfectDuration,perfectTicks,potionDuration,primaryDuration,
   rollDuration,rollTicks,skillDuration,type MoveId} from './strikeMoves'
 
 export {bellDuration,perfectDuration,potionDuration,primaryDuration,rollDuration,skillDuration} from './strikeMoves'
 
 type Enemy=Unit & {kind:Monster}
-type Action={name:MoveId;tell:Tell;ticks:number;spent:boolean;repeatBell?:boolean}
+type Action={name:MoveId;tell:Tell;ticks:number;spent:boolean;repeatBell?:boolean;retry?:boolean}
 type Brain={
   action?:Action; wait:number; slow:number; stagger:number; count:number
+  guardDelay:number; mirrored?:boolean; bells:number
 }
 type Swing={skill:boolean;ticks:number;duration:number;contact:number;direction:number}
 type Roll={start:Point;ticks:number;direction:number;perfect:boolean}
 
 const countdown=(seconds:number)=>Math.max(0,(Math.round(seconds*fps)-1)/fps)
+const bells=[.55,.30,.15]
 function unit(id:number,kind:Unit['kind'],p:Point,hp:number):Unit {
   return {...point(p),id,kind,hp,max:hp,angle:-Math.PI/2,moving:false,attack:-1,roll:-1,flash:0}
 }
@@ -36,7 +39,7 @@ export class Fight implements Battlefield {
   bellTime=0
 
   private brains=new Map<number,Brain>()
-  private strikes=new Strikes(this)
+  private strikes:Strikes
   private random:()=>number
   private serial=0
   private accumulator=0
@@ -52,13 +55,19 @@ export class Fight implements Battlefield {
   constructor(start:Point,female:boolean,public loadout:Loadout,public canStand:Passage,seed:number){
     this.player=unit(0,female?'heroine':'hero',start,loadout.maxHp)
     this.random=rng(seed)
+    // Keep damage randomness independent of spawn timing and rope placements.
+    this.strikes=new Strikes(this,rng(seed^0x6b8f43e))
   }
 
   spawn(kind:Monster,position:Point):Enemy {
     const u:Enemy={...unit(++this.serial,kind,position,foes[kind].hp),kind}
     u.angle=angle(u,this.player)
+    if(kind==='warden'||kind==='boss'){
+      u.poise=u.poiseMax=kind==='boss'?280:100
+      u.broken=0
+    }
     this.enemies.push(u)
-    this.brains.set(u.id,{wait:9+Math.floor(this.random()*19),slow:0,stagger:0,count:0})
+    this.brains.set(u.id,{wait:9+Math.floor(this.random()*19),slow:0,stagger:0,count:0,guardDelay:0,bells:0})
     if(kind==='boss')this.phase=1
     return u
   }
@@ -73,6 +82,11 @@ export class Fight implements Battlefield {
     this.loadout=loadout
     p.max=loadout.maxHp
     p.hp=Math.min(p.hp,p.max)
+  }
+
+  get primaryDuration(){
+    const {weapon,haste=0}=this.loadout
+    return Math.round(primaryDuration[weapon]*fps/(1+haste))/fps
   }
 
   // Preserve a short press even when the render frame contains no full tick.
@@ -158,7 +172,7 @@ export class Fight implements Battlefield {
     this.roll=undefined
     const skill=this.skillQueued>0 && (!this.swing||this.swing.ticks>=this.swing.contact)
     if(skill||((this.pending.attack||input.attack) && !this.primaryCd && !this.swing)){
-      const duration=skill?38:Math.round(primaryDuration[build.weapon]*fps)
+      const duration=skill?38:Math.round(this.primaryDuration*fps)
       const contact=Math.round(duration*(build.weapon==='bow'?.43:.48))
       this.swing={skill,ticks:0,duration,contact,direction:this.heading(input.aim)}
       this.primaryCd=duration/fps
@@ -198,42 +212,78 @@ export class Fight implements Battlefield {
     if(b)b.slow=120
   }
 
-  wound(u:Unit,raw:number,element:Element,disrupt:boolean){
+  wound(u:Unit,raw:number,element:Element,disrupt:boolean,strike?:Strike,direct=true){
     if(u.hp<=0 || (u.kind==='boss' && this.bellTime>0))return 0
     const brain=this.brains.get(u.id)!
-    const amount=Math.min(u.hp,Math.round(raw*(brain.stagger>0?1.35:1)))
+    const potential=execute(u,this.phase,strike,raw*armor(u,this.player,brain.stagger>0,!direct))
+    // Resolve the next bell on this same simulation tick, before any further
+    // projectile, ignition or echo can skip the ritual or stun-lock the knight.
+    const gate=u.kind==='boss'&&brain.bells<bells.length?Math.floor(u.max*bells[brain.bells]):0
+    const amount=Math.min(u.hp-gate,potential)
+    if(amount<=0)return 0
     u.hp-=amount
     u.flash=.09
-    this.events.push({...point(u),type:'hit',amount,element,target:u.id,owner:0})
+    const pushAngle=angle(strike?.origin??this.player,u)
+    const hit:Effect={...point(u),type:'hit',amount,raw:potential,element,target:u.id,owner:0,
+      weapon:strike?.weapon??this.loadout.weapon,kind:u.kind,clone:u.clone,pushAngle,
+      critical:strike?.critical,perfect:strike?.perfect,heavy:strike?.skill??disrupt,finisher:u.hp<=0}
+    this.events.push(hit)
     if(u.hp<=0){
       // The rope is a destructible objective. Only enemy deaths earn kills.
       if(u.kind==='rope'){
         this.events.push({...point(u),type:'burst',element:'gold',target:u.id,owner:0,radius:1.5})
         if(u===this.rope)this.snap()
-      }else this.events.push({...point(u),type:'death',element,target:u.id,owner:0})
+      }else this.events.push({...hit,type:'death',amount:undefined,angle:pushAngle})
       if(u.kind==='boss'){this.bellTime=0;this.rope=undefined}
-    }else if(disrupt && u.kind!=='boss' && u.kind!=='rope' && brain.stagger<=0){
-      this.stun(u,brain,u.kind==='warden'?31:40)
+    }else if(u.poise!==undefined&&u.hp>gate){
+      // A rune chain can hit many times, but it cannot break a guard by itself.
+      if(direct&&brain.stagger<=0){
+        brain.guardDelay=150
+        u.poise=Math.max(0,u.poise-poiseCost(strike,disrupt))
+        if(!u.poise)this.stun(u,brain,u.kind==='boss'?105:126)
+      }
+      if(u.affix==='mirror'&&!brain.mirrored&&u.hp<=u.max*.6)this.mirror(u,brain)
+    }else if(disrupt&&u.poise===undefined&&u.kind!=='rope'&&brain.stagger<=0){
+      this.stun(u,brain,40)
     }
     return amount
   }
 
-  private stun(u:Unit,b:Brain,ticks:number){
+  private mirror(u:Unit,b:Brain){
+    const facing=angle(u,this.player)
+    for(const offset of [1.57,-1.57,Math.PI,0]){
+      const p=ahead(u,facing+offset,2.6)
+      if(!this.canStand(p,.75)||!sight(this.canStand,u,p))continue
+      const twin=this.spawn('warden',p)
+      twin.hp=twin.max=Math.round(u.max*.25)
+      twin.poise=twin.poiseMax=42
+      twin.clone=true
+      this.brains.get(twin.id)!.wait=60
+      b.mirrored=true
+      this.events.push({...p,type:'burst',element:'dark',radius:1.35,owner:u.id})
+      return
+    }
+  }
+
+  private stun(u:Unit,b:Brain,ticks:number,rope=false){
     b.action=undefined
     b.stagger=ticks
     b.wait=0
     u.attack=-1
-    this.events.push({...point(u),type:'stagger',element:'gold',owner:0,target:u.id,duration:ticks/fps})
+    const broken=u.poiseMax!==undefined&&!rope
+    if(u.poiseMax!==undefined){u.broken=ticks/fps;u.poise=0}
+    this.events.push({...point(u),type:'stagger',element:'gold',owner:0,target:u.id,
+      duration:ticks/fps,kind:u.kind,broken})
   }
 
   private snap(){
     this.rope=undefined
     this.bellTime=0
     const boss=this.enemies.find(e=>e.kind==='boss')
-    if(boss)this.stun(boss,this.brains.get(boss.id)!,126)
+    if(boss)this.stun(boss,this.brains.get(boss.id)!,111,true)
   }
 
-  private summon(u:Enemy,b:Brain){
+  private summon(u:Enemy,b:Brain,retry=false){
     const side=this.random()<.5?1:-1
     const facing=angle(u,this.player)
     // Pick a flank away from the current line of fire with a free approach.
@@ -243,46 +293,61 @@ export class Fight implements Battlefield {
         if(!this.canStand(p,.85)||!sight(this.canStand,this.player,p))continue
         this.rope=this.spawn('rope',p)
         this.bellTime=bellDuration
-        this.begin(u,b,'bell')
-        return
+        this.begin(u,b,'bell',retry)
+        return true
       }
     }
+    return false
   }
 
   private think(u:Enemy,b:Brain){
     u.moving=false
+    const boss=u.kind==='boss', elite=u.kind==='warden'
+    if(boss&&!this.bellTime&&b.bells<bells.length&&u.hp<=u.max*bells[b.bells]){
+      b.action=undefined
+      b.stagger=0
+      u.broken=0
+      u.poise=u.poiseMax
+      this.phase=b.bells===0?2:3
+      b.bells++
+      // If the arena physically has no legal rope position, advance anyway.
+      if(this.summon(u,b))return
+    }
     if(b.slow>0)b.slow--
-    if(b.stagger>0){b.stagger--;return}
+    if(b.stagger>0){
+      b.stagger--
+      if(u.poiseMax){
+        u.broken=b.stagger/fps
+        if(!b.stagger)u.poise=u.poiseMax
+      }
+      return
+    }
+    if(b.guardDelay>0)b.guardDelay--
+    else if(u.poiseMax&&u.poise!==undefined)u.poise=Math.min(u.poiseMax,u.poise+.2)
     if(b.action){
       this.advance(u,b,b.action)
       return
     }
     u.attack=-1
     if(b.wait>0){b.wait--;return}
-    const boss=u.kind==='boss', elite=u.kind==='warden'
-    if(boss){
-      if(this.phase===1 && u.hp<=u.max*.55){
-        this.phase=2
-        this.summon(u,b)
-        if(b.action)return
-      }
-      if(this.phase===2 && u.hp<=u.max*.3)this.phase=3
-    }
     const p=this.player, foe=foes[u.kind],d=distance(u,p)
     u.angle=angle(u,p)
     const charge=(boss||elite) && d>(boss?3.7:3.2) && d<(boss?12:8.1)
     const ready=boss||elite||this.ticks>=this.nextAttack
-    if(ready && (d<=foe.reach || charge) && sight(this.canStand,u,p)){
+    const circle=boss&&this.phase>=2&&b.count%3===2?'edict':
+      u.affix==='frost'&&b.count%2===0?'frost':undefined
+    if(ready && (d<=foe.reach || charge || (circle&&d<12)) && sight(this.canStand,u,p)){
       let name:MoveId
-      if(boss)name=charge?'charge':this.phase===3?'double':'sweep'
+      if(circle)name=circle
+      else if(boss)name=charge?'charge':this.phase===3?'double':'sweep'
       else if(elite)name=charge?'rush':'crush'
       else name=u.kind==='mage'?'sigil':u.kind==='ghoul'?'claw':'cut'
       this.begin(u,b,name)
-      if(!boss&&!elite)this.nextAttack=this.ticks+17
+      if(!boss&&!elite)this.nextAttack=this.ticks+24
       return
     }
     if(d<=foe.reach*.78)return
-    const speed=foe.speed*(b.slow>0?(boss?.78:.46):1)
+    const speed=foe.speed*(b.slow>0?(boss?.78:.46):1)*(u.affix==='frenzy'&&u.hp<=u.max*.5?1.6:1)
     let dx=Math.cos(u.angle),dz=Math.sin(u.angle)
     for(const other of this.enemies){
       if(u===other||other.hp<=0)continue
@@ -296,11 +361,11 @@ export class Fight implements Battlefield {
     u.moving=true
   }
 
-  private begin(u:Enemy,b:Brain,name:MoveId){
+  private begin(u:Enemy,b:Brain,name:MoveId,retry=false){
     const motion=moves[name]
     const tell:Tell={...point(u),kind:motion.kind,owner:u.id,progress:0,
       angle:u.angle,radius:motion.radius,width:motion.width}
-    b.action={name,tell,ticks:0,spent:false}
+    b.action={name,tell,ticks:0,spent:false,retry}
     b.count++
     this.advance(u,b,b.action)
   }
@@ -311,7 +376,7 @@ export class Fight implements Battlefield {
       if(t<m.track){
         u.angle=angle(u,this.player)
         tell.angle=u.angle
-        if(name==='sigil')Object.assign(tell,point(this.player))
+        if(m.kind==='circle'&&name!=='bell')Object.assign(tell,point(this.player))
         if(m.kind==='line'){
           const desired=Math.min(m.radius,distance(u,this.player)+.7)
           tell.radius=reach(this.canStand,u,u.angle,desired,bodySize(u))
@@ -340,7 +405,7 @@ export class Fight implements Battlefield {
     if(active+1>=m.active+m.recover){
       b.action=undefined
       if(name==='double')this.begin(u,b,'return')
-      if(action.repeatBell)this.summon(u,b)
+      if(action.repeatBell)this.summon(u,b,true)
     }
   }
 
@@ -353,7 +418,7 @@ export class Fight implements Battlefield {
     }
     const type=name==='bell'?'bell':tell.kind==='circle'?'burst':tell.kind==='line'?'charge':'slash'
     const end=type==='charge'?ahead(tell,direction,radius):undefined
-    this.events.push({...point(tell),owner:u.id,element:'dark',type,angle:direction,width,radius,
+    this.events.push({...point(tell),owner:u.id,element:name==='frost'?'frost':'dark',type,angle:direction,width,radius,
       end,duration:type==='charge'?moves[name].active/fps:.31})
   }
 
@@ -373,18 +438,21 @@ export class Fight implements Battlefield {
       return
     }
     if(this.immunity)return
-    const amount=Math.min(p.hp,moves[action.name].damage)
+    const factor=u.clone?.55:u.affix==='frenzy'&&u.hp<=u.max*.5?1.45:1
+    const amount=Math.min(p.hp,Math.round(moves[action.name].damage*factor))
     p.hp-=amount
     p.flash=.09
-    this.immunity=18
-    this.events.push({...point(p),type:'hit',owner:u.id,target:0,element:'dark',amount})
+    this.immunity=26
+    this.events.push({...point(p),type:'hit',owner:u.id,target:0,kind:p.kind,pushAngle:angle(u,p),
+      element:action.name==='frost'?'frost':'dark',amount})
     // Only a damaging toll feeds the knight. Escaping the circle or rolling
     // through it ends the ritual, while cutting the rope also earns a stun.
-    if(action.name==='bell' && p.hp>0){
-      const siphon=Math.min(u.max-u.hp,Math.round(u.max*.12))
+    if((action.name==='bell'||u.affix==='vampire') && p.hp>0){
+      const siphon=Math.min(u.max-u.hp,action.name==='bell'?Math.round(u.max*.12):amount*2)
       u.hp+=siphon
-      action.repeatBell=true
-      this.events.push({...point(u),type:'heal',owner:u.id,target:u.id,element:'blood',
+      // One second chance per seal. A missed interrupt cannot lock the fight.
+      action.repeatBell=action.name==='bell'&&!action.retry
+      if(siphon)this.events.push({...point(u),type:'heal',owner:u.id,target:u.id,element:'blood',
         amount:siphon,text:'汲血 +'+siphon})
     }
     if(!p.hp)this.events.push({...point(p),type:'death',owner:u.id,target:0,element:'dark'})

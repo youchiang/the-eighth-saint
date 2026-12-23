@@ -41,13 +41,15 @@
     <p>鐘已響了七次。<br>在第八聲落下之前，斬斷鐘繩。</p>
     <div id="start"></div>
   </main>
-  <footer><i>VIII</i><span></span>黑松村獨立試玩版</footer>
+  <footer><i>VIII</i><span></span>黑松村獨立試玩版　v0.2</footer>
 </section>
 <section id="world" hidden>
   <div class="vignette"></div>
   <div id="hurt"></div>
   <canvas id="overlay"></canvas>
-  <aside id="quest"><div id="where"></div><p id="task"></p></aside>
+  <aside id="quest"><div id="where"></div><p id="task"></p><p id="tactic"></p>
+    <div id="streak" hidden><strong></strong> 連殺<em></em><div><i></i></div></div>
+  </aside>
   <div id="compass">
     <button data-go="map" aria-label="展開地圖" title="展開地圖 M"><canvas id="radar"></canvas></button>
     <nav class="tools">
@@ -55,7 +57,7 @@
       <button data-go="pause" title="暫停 Esc" aria-label="暫停"><svg><use href="#pause"/></svg></button>
     </nav>
   </div>
-  <div id="boss" hidden><b>守鐘騎士 ‧ 奧斯溫</b><div><i></i></div><span></span></div>
+  <div id="boss" hidden><b>守鐘騎士 ‧ 奧斯溫</b><small></small><div><i></i></div><div id="guard"><i></i></div><span></span></div>
   <div id="notice" role="status"></div>
   <div id="paths"></div>
   <div id="stick"><span></span></div>
